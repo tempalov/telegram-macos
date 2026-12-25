@@ -12,6 +12,7 @@ final class LinuxSystemProxyTests: XCTestCase {
         private let handler: (@Sendable (@escaping Reply) -> Void)?
         private var uris: [String] = []
         private var replies: [Reply] = []
+        private var changed: (@Sendable () -> Void)?
 
         init(handler: (@Sendable (@escaping Reply) -> Void)? = nil) {
             self.handler = handler
@@ -25,6 +26,13 @@ final class LinuxSystemProxyTests: XCTestCase {
             }
             handler?(reply)
         }
+
+        func onProxyChange(_ handler: @escaping @Sendable () -> Void) -> PlatformObservation? {
+            lock.withLock { changed = handler }
+            return PlatformBlockObservation { [weak self] in self?.lock.withLock { self?.changed = nil } }
+        }
+
+        func changeSettings() { lock.withLock { changed }?() }
 
         var recordedURIs: [String] { lock.withLock { uris } }
         var pendingReplies: Int { lock.withLock { replies.count } }
@@ -84,6 +92,22 @@ final class LinuxSystemProxyTests: XCTestCase {
     }
 
     private final class Token: Sendable {}
+
+    private final class Network: PlatformNetwork {
+        func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
+            queue.async { handler(.unknown) }
+            return PlatformBlockObservation {}
+        }
+    }
+
+    private func waits(_ isDone: () -> Bool) -> Bool {
+        let limit = Date(timeIntervalSinceNow: 5)
+        while !isDone() {
+            guard Date() < limit else { return false }
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        return true
+    }
 
     private func makeURL(_ text: String) -> URL {
         guard let url = URL(string: text) else {
@@ -761,6 +785,52 @@ final class LinuxSystemProxyTests: XCTestCase {
             makeProxy(env: ["https_proxy": "socks5://proxy:1080", "no_proxy": "   ", "NO_PROXY": "localhost"]).currentSettings(),
             SystemProxySettings(proxy: "socks5://proxy:1080", proxyBypass: "localhost")
         )
+    }
+
+    func testAChangeInTheDesktopIsReportedUntilTheObservationIsCancelled() throws {
+        let bus = FakeBus.immediate(.proxies(["direct://"])), reports = Box(0)
+        let observation = try XCTUnwrap(LinuxSystemProxy(bus: bus).observeSettings { reports.mutate { $0 += 1 } })
+        XCTAssertEqual(reports.get, 0)
+        bus.changeSettings()
+        bus.changeSettings()
+        XCTAssertEqual(reports.get, 2)
+        observation.cancel()
+        bus.changeSettings()
+        XCTAssertEqual(reports.get, 2)
+    }
+
+    func testAChangeInTheDesktopMovesTheRoute() throws {
+        let answer = Box(PortalProxyReply.proxies(["direct://"])), asked = Box(0)
+        let bus = FakeBus { send in
+            asked.mutate { $0 += 1 }
+            send(answer.get)
+        }
+        let suite = "LinuxSystemProxyTests-" + UUID().uuidString
+        let settings = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { settings.removePersistentDomain(forName: suite) }
+        var limits = SystemProxyFollower.Limits()
+        limits.settling = 0.05
+        let follower = SystemProxyFollower(service: LinuxSystemProxy(bus: bus), network: Network(), url: makeURL("https://example.org"), settings: settings, limits: limits)
+        let routes = Box([SystemProxyRoute]())
+        let observation = follower.observe { status in routes.mutate { $0.append(status.route) } }
+        defer { observation.cancel() }
+        XCTAssertTrue(waits { routes.get == [.waiting, .direct] })
+        answer.set(.proxies(["http://10.0.0.1:3128"]))
+        for _ in 0..<5 { bus.changeSettings() }
+        let proxy = SystemProxyRoute.http(SystemProxyEndpoint(host: "10.0.0.1", port: 3128))
+        XCTAssertTrue(waits { routes.get == [.waiting, .direct, proxy] })
+        XCTAssertEqual(asked.get, 2)
+        answer.set(.proxies(["direct://"]))
+        bus.changeSettings()
+        XCTAssertTrue(waits { routes.get == [.waiting, .direct, proxy, .direct] })
+    }
+
+    func testWithoutADesktopNoChangeIsReported() {
+        final class OlderBus: PortalProxyBus {
+            func lookUpProxies(for uri: String, _ reply: @escaping Reply) { reply(.missing) }
+        }
+        XCTAssertNil(LinuxSystemProxy(bus: nil).observeSettings {})
+        XCTAssertNil(LinuxSystemProxy(bus: OlderBus()).observeSettings {})
     }
 
     func testCurrentSettingsWithBusIsEmpty() {

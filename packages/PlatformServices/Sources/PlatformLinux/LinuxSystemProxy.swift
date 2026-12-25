@@ -10,6 +10,11 @@ public enum PortalProxyReply: Equatable, Sendable {
 
 public protocol PortalProxyBus: AnyObject, Sendable {
     func lookUpProxies(for uri: String, _ reply: @escaping @Sendable (PortalProxyReply) -> Void)
+    func onProxyChange(_ handler: @escaping @Sendable () -> Void) -> PlatformObservation?
+}
+
+public extension PortalProxyBus {
+    func onProxyChange(_ handler: @escaping @Sendable () -> Void) -> PlatformObservation? { nil }
 }
 
 public final class LinuxSystemProxy: PlatformSystemProxy, Sendable {
@@ -49,6 +54,10 @@ public final class LinuxSystemProxy: PlatformSystemProxy, Sendable {
         let request = LinuxProxyRequest { [queue] result in queue.async { completion(result) } }
         queue.asyncAfter(deadline: .now() + limit) { request.finish(.unavailable) }
         start(request, for: url)
+    }
+
+    public func observeSettings(_ changed: @escaping @Sendable () -> Void) -> PlatformObservation? {
+        bus?.onProxyChange(changed)
     }
 
     private func start(_ request: LinuxProxyRequest, for url: URL) {
