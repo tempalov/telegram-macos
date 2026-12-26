@@ -10,11 +10,16 @@ env:
   HOMEBREW_NO_AUTO_UPDATE: "1"
 jobs:
   natives:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 355
     steps:
       - name: Sources
         run: |
+          ls -d /Applications/Xcode*; x=$(ls -d /Applications/Xcode_26*.app | grep -v beta | sort -V | tail -1); sudo xcode-select -s "$x"
           sysctl hw.ncpu hw.memsize; df -h /; sw_vers; xcodebuild -version; swift --version; cargo --version
           git config --global url."https://github.com/".insteadOf "git@github.com:"
           git config --global url."https://gitlab.com/".insteadOf "git@gitlab.com:"
@@ -46,7 +51,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: natives
+          name: natives-${{ matrix.os }}
           path: |
             natives.tgz
             natives.log
