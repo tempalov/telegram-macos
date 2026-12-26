@@ -1,0 +1,54 @@
+name: Mac
+on:
+  push:
+    branches: [mac-check]
+permissions:
+  contents: read
+env:
+  BASE: df0b83f8c
+  CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+jobs:
+  natives:
+    runs-on: macos-26
+    timeout-minutes: 355
+    steps:
+      - name: Sources
+        run: |
+          sysctl hw.ncpu hw.memsize; df -h /; sw_vers; xcodebuild -version; swift --version; cargo --version
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git config --global url."https://gitlab.com/".insteadOf "git@gitlab.com:"
+          git init -q src && cd src
+          git remote add origin https://github.com/TelegramMessenger/telegram-macos.git
+          git fetch -q --depth 200 origin loom && git checkout -q "$BASE"
+          git submodule update --init --recursive --depth 1 --jobs 4 > ../submodules.log 2>&1 || git submodule update --init --recursive --jobs 2 >> ../submodules.log 2>&1 || { tail -30 ../submodules.log; exit 1; }
+          git submodule status --recursive | head -60; df -h /
+      - name: Tools
+        run: |
+          brew install -q nasm yasm meson ninja autoconf automake libtool pkg-config || true
+          arch -x86_64 /usr/bin/true || softwareupdate --install-rosetta --agree-to-license
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin || true
+          python3 - <<'P'
+          import glob
+          for f in glob.glob('src/submodules/**/absl/base/attributes.h', recursive=True): print(f)
+          P
+      - name: Native libraries
+        run: |
+          cd src
+          sh scripts/configure_frameworks.sh > ../natives.log 2>&1 || { grep -a "build-timing\|framework-stamp" ../natives.log; grep -a -n "error:\|fatal" ../natives.log | head -40; tail -60 ../natives.log | cut -c1-400; exit 1; }
+          grep -a "build-timing" ../natives.log; df -h /
+      - name: Keep the libraries
+        if: always()
+        run: |
+          cd src
+          { git ls-files -o -i --exclude-standard; git submodule foreach -q --recursive 'git ls-files -o -i --exclude-standard | sed "s|^|$displaypath/|"'; } | grep -v "DerivedData\|\.o$\|/target/\|\.dSYM/" > ../kept.txt || true
+          wc -l ../kept.txt; tar -czf ../natives.tgz -T ../kept.txt; ls -la ../natives.tgz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: natives
+          path: |
+            natives.tgz
+            natives.log
+            submodules.log
+          retention-days: 30
