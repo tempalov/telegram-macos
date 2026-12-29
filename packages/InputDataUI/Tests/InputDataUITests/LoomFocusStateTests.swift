@@ -5,6 +5,10 @@ import LoomUI
 import XCTest
 
 final class LoomFocusStateTests: XCTestCase {
+    private final class Rules: PlatformTextLineRules {
+        func adjustLine(_ rect: inout CGRect, at index: Int, in text: NSAttributedString) {}
+        func spacing(at index: Int, before: Bool, in text: NSAttributedString) -> CGFloat { 0 }
+    }
     private let fields = """
         title "Focus"
         meta focusState = "focused"
@@ -23,6 +27,9 @@ final class LoomFocusStateTests: XCTestCase {
         UITestBootstrap.install()
         let screen = try LoomScreenController(.binary(LoomCompiler.compile(source, trust: .app).encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
         if let window { screen.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 300, height: 200)); window.contentView?.addSubview(screen.view) }
+        screen.viewWillAppear(false)
+        screen.viewDidAppear(false)
+        screen.loomView?.updateNow()
         return screen
     }
 
@@ -47,15 +54,15 @@ final class LoomFocusStateTests: XCTestCase {
             let page = try screen(fields.replacingOccurrences(of: "TextField(\"Second\"", with: "if first == \"\" { TextField(\"Second\"") + "\n}", in: nested ? nil : window)
             let screen = nested ? try self.screen("title \"Page\"\nVStack {}", in: window) : page
             if nested { page.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 300, height: 200)); screen.loomView?.addSubview(page.view) }
-            screen.viewWillAppear(false)
-            screen.viewDidAppear(false)
             let loom = try XCTUnwrap(page.loomView)
-            loom.updateNow()
             func typingField() -> String? { XCTAssertTrue(window.makeFirstResponder(loom) && window.makeFirstResponder(screen.firstResponder())); return loom.focusedFieldId }
             XCTAssertEqual(typingField(), nested ? nil : "first")
             XCTAssertTrue(loom.focusField(id: "second"))
             window.sendEvent(UITestBootstrap.event(.mouseDown, in: window))
             XCTAssertEqual(typingField(), "second")
+            let editor = try XCTUnwrap(Platform.textEditors).makeEditor(size: CGSize(width: 200, height: 30), attributes: [:], rules: Rules())
+            loom.addSubview(editor.surface)
+            XCTAssertTrue(window.makeFirstResponder(editor.surface) && screen.firstResponder() === editor.surface)
             loom.runtime.set("first", .string("x"))
             loom.updateNow()
             XCTAssertEqual(typingField(), nested ? nil : "first")
@@ -66,10 +73,7 @@ final class LoomFocusStateTests: XCTestCase {
         let window = UITestBootstrap.window(300, 200, titled: true)
         defer { window.close() }
         let screen = try screen(fields, in: window)
-        screen.viewWillAppear(false)
-        screen.viewDidAppear(false)
         let loom = try XCTUnwrap(screen.loomView)
-        loom.updateNow()
         func focused(_ change: () -> Void) -> String? {
             change()
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
@@ -84,10 +88,6 @@ final class LoomFocusStateTests: XCTestCase {
     }
 
     func testReturnBelongsToAFocusedEditorBeforeThePage() throws {
-        final class Rules: PlatformTextLineRules {
-            func adjustLine(_ rect: inout CGRect, at index: Int, in text: NSAttributedString) {}
-            func spacing(at index: Int, before: Bool, in text: NSAttributedString) -> CGFloat { 0 }
-        }
         UITestBootstrap.install()
         let window = UITestBootstrap.window(300, 200, titled: true)
         defer { window.close() }
@@ -98,8 +98,8 @@ final class LoomFocusStateTests: XCTestCase {
         on submit() { sent += 1 }
         TimePicker(time: ["hours": 9, "minutes": 5]).id("time")
         """, in: window)
-        let page = try XCTUnwrap(screen.loomView), rules = Rules()
-        let editor = try XCTUnwrap(Platform.textEditors).makeEditor(size: CGSize(width: 200, height: 30), attributes: [:], rules: rules), field = try XCTUnwrap(editor.surface as? LoomView)
+        let page = try XCTUnwrap(screen.loomView)
+        let editor = try XCTUnwrap(Platform.textEditors).makeEditor(size: CGSize(width: 200, height: 30), attributes: [:], rules: Rules()), field = try XCTUnwrap(editor.surface as? LoomView)
         page.addSubview(field)
 
         window.makeFirstResponder(field)

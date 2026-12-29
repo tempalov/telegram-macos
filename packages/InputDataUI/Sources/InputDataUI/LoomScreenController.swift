@@ -1342,7 +1342,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         if let target = typeFocusResponder() ?? hostedTextInputResponder?() { return target }
         let kept = focusesOnOpen ? keptField : nil
         guard let loomView, let first = kept ?? loomView.firstTextInputResponder() else { return super.firstResponder() }
-        if let current = window?.focusTarget, current !== loomView, window?.hasFocus(in: loomView) == true, kept == nil || (current as? LoomView).map({ $0.focusedFieldId == nil }) != true { return current }
+        if let current = window?.focusTarget, current !== loomView, window?.hasFocus(in: loomView) == true, kept == nil || Self.editsText(in: window) || (current as? LoomView).map({ $0.focusedFieldId == nil }) != true { return current }
         return focusesOnOpen ? first : super.firstResponder()
     }
     private func typeFocusResponder() -> LoomFocusTarget? {
