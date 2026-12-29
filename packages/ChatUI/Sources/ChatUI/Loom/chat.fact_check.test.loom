@@ -100,3 +100,28 @@ test "a new text of a fact check counts as unsaved until it is sent" {
     set(text: "Checked by us", submitted: true)
     expect(!hasDraft())
 }
+
+test "a refused fact check keeps the window and the text and can be sent again" {
+    scenario("refused")
+    set(configuredLimit: 1024, originalText: "Old correction", text: "New correction")
+    handle("input", args: ["factCheck", "New correction", []])
+    handle("primary")
+    expectCall("messages.setFactCheck", args: ["-1001234567890", 42, "New correction", []], count: 1)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
+    expect(text == "New correction" && !submitted && hasDraft())
+    handle("primary")
+    expectCall("messages.setFactCheck", count: 2)
+}
+
+test "a refused removal does not say that the fact check is gone" {
+    scenario("refused")
+    set(configuredLimit: 1024, originalText: "Old correction", text: "")
+    handle("input", args: ["factCheck", "", []])
+    handle("primary")
+    expectCall("messages.removeFactCheck", args: ["-1001234567890", 42], count: 1)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
+}

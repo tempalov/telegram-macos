@@ -65,14 +65,15 @@ on primary() {
             ui.shake("factCheck")
         } else {
             submitted = true
-            if text == "" {
-                messages.removeFactCheck(peerId, id)
-                ui.toast(l10n("FactCheck.Save.Delete"))
-            } else {
-                messages.setFactCheck(peerId, id, text, entities)
-                ui.toast(l10n("FactCheck.Save.Updated"))
+            let removes = text == ""
+            try {
+                if removes { await messages.removeFactCheck(peerId, id) } else { await messages.setFactCheck(peerId, id, text, entities) }
+                ui.toast(l10n(removes ? "FactCheck.Save.Delete" : "FactCheck.Save.Updated"))
+                ui.done()
+            } catch err {
+                submitted = false
+                if err != "cancelled" { ui.info(l10n("UnknownError")) }
             }
-            ui.done()
         }
     }
 }

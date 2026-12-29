@@ -22,6 +22,12 @@
         }
       }
     },
+    "refused": {
+      "libraries": {
+        "messages.setFactCheck": { "error": "generic" },
+        "messages.removeFactCheck": { "error": "generic" }
+      }
+    },
     "short": {
       "state": {
         "text": "Fake",
