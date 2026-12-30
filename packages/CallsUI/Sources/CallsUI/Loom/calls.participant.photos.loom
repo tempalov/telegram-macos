@@ -3,17 +3,19 @@ meta acceptsFocus = false
 meta structuralAnimation = 0
 meta widthState = "width"
 meta heightState = "height"
+meta host = "CallsUI.ParticipantPhotos"
 
 state width = 190
 state height = 194
-state gallery = ["count": 1, "loaded": false]
-state photoIndices = [-1]
+state videos = []
 state name = ""
 state page = 0
 state transition = "fade"
 state dotDuration = 0.2
 
-func photos() = gallery.count
+func photos() = max(1, min(10, count(videos)))
+func isVideo(index) = index < count(videos) && videos[index]
+func source(index) = index == 0 && !isVideo(0) ? -1 : index
 func dotStart(index) = max(0, min(index - 3, photos() - 7))
 
 func select(index, effect) {
@@ -30,13 +32,6 @@ func previous() {
 
 func next() {
     select((page + 1) % photos(), "pushFromRight")
-}
-
-on photosLoaded(videos) {
-    if count(videos) > 0 {
-        photoIndices = map(range(min(10, count(videos))), index => index == 0 && !videos[0] ? -1 : index)
-        gallery = ["count": count(photoIndices), "loaded": true]
-    }
 }
 
 on page(id, index) {
@@ -67,11 +62,12 @@ component ParticipantPhotoDots() {
 }
 
 CallClip(shape: "photo") { ZStack(alignment: .topLeading) {
-    let photoIndex = photoIndices[page] ?? -1
     ZStack {
-        for photo in [photoIndex] key photo {
-            Media("participantPhoto:" + str(photo)).frame(width: width, height: height)
-                .id("participant-photo-" + str(photo)).accessibility(role: "none")
+        for photo in [source(page)] key photo {
+            ZStack {
+                Picture(name: "media:participantPhoto:" + str(photo)).contentMode("fill").frame(width: width, height: height)
+                if isVideo(photo) { Media("participantVideo:" + str(photo)).frame(width: width, height: height) }
+            }.id("participant-photo-" + str(photo)).accessibility(role: "none")
         }
     }.frame(width: width, height: height).layoutDirection(.leftToRight).contentTransition(transition)
         .animation(duration: 0.18, curve: "easeOut").id("photo-viewport")

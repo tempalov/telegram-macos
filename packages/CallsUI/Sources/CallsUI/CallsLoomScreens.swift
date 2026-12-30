@@ -13,7 +13,13 @@ import TelegramTheme
 
 public enum CallsLoomScreens {
     public static func register() {
-        AppActions.register(.featureMakeGroupCallAvatarMenuItem) { GroupCallAvatarMenuItem($1._asPeer(), context: $0) }
+        AppActions.register(.featureMakeGroupCallAvatarMenuItem) { context, peer in
+            let name = peer._asPeer().displayTitle
+            guard let page = LoomScreens.controller("calls.participant.photos", context: context, state: ["name": .string(name)], native: ["peer": peer._asPeer()]) as? LoomScreenController else { return nil }
+            page.view.frame = CGRect(x: 0, y: 0, width: 190, height: 194)
+            let row: Value = ["row": "media", "inert": true, "labelKey": "VoiceOver.Common.PhotoOf", "labelArgs": .list([.string(name)]), "media": ["view": "page", "fillsWidth": true]]
+            return LoomMenuHost.items(.list([row]), natives: ["page": LoomViewSlot(page.view, owner: page)]) { _ in }.first
+        }
         LoomNativeSlots.register("call.video") { (source: AnyObject) in
             if let pictures = source as? CallVideoPictures {
                 let (video, slot) = PictureCallVideo.make(pictures)

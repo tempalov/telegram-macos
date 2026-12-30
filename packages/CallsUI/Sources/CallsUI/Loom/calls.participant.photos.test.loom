@@ -1,17 +1,19 @@
-
 test "keeps the live profile thumbnail for a still first photo" {
-    handle("photosLoaded", args: [[]])
-    expect(photoIndices == [-1])
-    expect(!gallery.loaded)
-    handle("photosLoaded", args: [[false, true, false]])
-    expect(photoIndices == [-1, 1, 2])
-    expect(gallery == ["count": 3, "loaded": true])
+    set(videos: [])
+    expect(call("photos", []) == 1 && call("source", [0]) == -1)
+    set(videos: [false, true, false])
+    expect(call("photos", []) == 3)
+    expect([call("source", [0]), call("source", [1]), call("source", [2])] == [-1, 1, 2])
+    expect(element("participant-photo--1").exists)
+    tap("next")
+    expect(page == 1 && element("participant-photo-1").exists)
 }
 
 test "uses the first moving photo and keeps at most ten media pages" {
-    handle("photosLoaded", args: [[true, false, false, false, false, false, false, false, false, false, false]])
-    expect(photoIndices == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
-    expect(gallery.count == 10)
+    set(videos: [true, false, false, false, false, false, false, false, false, false, false])
+    expect(call("photos", []) == 10)
+    expect([call("source", [0]), call("source", [9])] == [0, 9])
+    expect(call("isVideo", [0]) && !call("isVideo", [1]) && !call("isVideo", [-1]))
     handle("page", args: ["photos", 9])
     expect(page == 9)
     tap("next")
