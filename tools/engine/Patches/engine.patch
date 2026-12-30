@@ -3223,7 +3223,7 @@
 +extension Transaction {
 +    func incomingMessageCount(peerId: PeerId, threadId: Int64, fromIdExclusive: Int32, toIndex: MessageIndex) -> Int32? {
 +        getThreadMessageCount(peerId: peerId, threadId: threadId, namespace: Namespaces.Message.Cloud, fromIdExclusive: fromIdExclusive, toIndex: toIndex).map { count in
-+            Int32(getMessagesWithThreadId(peerId: peerId, namespace: Namespaces.Message.Cloud, threadId: threadId, from: toIndex, includeFrom: true, to: .lowerBound(peerId: peerId, namespace: Namespaces.Message.Cloud), limit: count).filter { $0.flags.contains(.Incoming) }.count)
++            count == 0 ? 0 : Int32(getMessagesWithThreadId(peerId: peerId, namespace: Namespaces.Message.Cloud, threadId: threadId, from: toIndex, includeFrom: true, to: .lowerBound(peerId: peerId, namespace: Namespaces.Message.Cloud), limit: count).filter { $0.flags.contains(.Incoming) }.count)
 +        }
      }
 -    let messageIds = transaction.applyInteractiveReadMaxIndex(index)

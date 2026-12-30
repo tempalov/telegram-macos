@@ -46,38 +46,20 @@ final class DesktopSharingTests: XCTestCase {
         XCTAssertEqual(DesktopSharing.sanitize(items), [.text("helloworld"), .text("plain")])
     }
 
-    func testURISanitizationAllowsOnlyWellFormedSchemes() {
-        func check(_ string: String) -> Bool {
-            guard let url = URL(string: string) else { return false }
-            return !DesktopSharing.sanitize([.url(url)]).isEmpty
-        }
+    private func expect(_ allowed: Bool, _ links: [String], _ item: (URL) -> PlatformShareItem) {
+        for link in links { XCTAssertEqual(URL(string: link).map { !DesktopSharing.sanitize([item($0)]).isEmpty } ?? false, allowed, link) }
+    }
 
-        XCTAssertTrue(check("https://telegram.org/share"))
-        XCTAssertTrue(check("http://example.com"))
-        XCTAssertTrue(check("mailto:user@example.com"))
-        XCTAssertTrue(check("tel:+123456"))
-        XCTAssertFalse(check("https://"))
-        XCTAssertFalse(check("https:///path"))
-        XCTAssertFalse(check("ftp://example.com/file"))
-        XCTAssertFalse(check("javascript:alert(1)"))
-        XCTAssertFalse(check("https://example.com/%00"))
-        for link in ["mailto:", "mailto:?subject=Test", "tel:?context=Office"] { XCTAssertFalse(check(link), link) }
+    func testURISanitizationAllowsOnlyWellFormedSchemes() {
+        expect(true, ["https://telegram.org/share", "http://example.com", "mailto:user@example.com", "tel:+123456"]) { .url($0) }
+        expect(false, ["https://", "https:///path", "ftp://example.com/file", "javascript:alert(1)", "https://example.com/%00"]) { .url($0) }
+        expect(false, ["mailto:", "mailto:?subject=Test", "tel:?context=Office"]) { .url($0) }
     }
 
     func testFileSanitizationRequiresCleanLocalAbsoluteFileURLs() {
-        func check(_ string: String) -> Bool {
-            guard let url = URL(string: string) else { return false }
-            return !DesktopSharing.sanitize([.file(url)]).isEmpty
-        }
-
-        XCTAssertTrue(check("file:///tmp/photo.png"))
-        XCTAssertTrue(check("file:///home/user/a%20b.png"))
-        XCTAssertFalse(check("file://server/share/photo.png"))
-        XCTAssertFalse(check("https://example.com/photo.png"))
-        XCTAssertFalse(check("file:///tmp/photo.png?x=1"))
-        XCTAssertFalse(check("file:///tmp/photo.png#frag"))
-        XCTAssertFalse(check("file:///tmp/photo%00.png"))
-        XCTAssertFalse(check("file://user@localhost/tmp/photo.png"))
+        expect(true, ["file:///tmp/photo.png", "file:///home/user/a%20b.png"]) { .file($0) }
+        expect(false, ["file://server/share/photo.png", "https://example.com/photo.png", "file:///tmp/photo%00.png"]) { .file($0) }
+        expect(false, ["file:///tmp/photo.png?x=1", "file:///tmp/photo.png#frag", "file://user@localhost/tmp/photo.png"]) { .file($0) }
     }
 
     func testItemCapAndCustomCap() {

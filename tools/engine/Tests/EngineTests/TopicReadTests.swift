@@ -138,6 +138,20 @@ final class TopicReadTests: FolderTests {
         XCTAssertEqual(chat.topics, [1, 0])
     }
 
+    func testAReadWithNothingNewInTheTopicTakesNothingOff() throws {
+        for peer in [bot, forum([.isForum])] as [Peer] {
+            let after = try afterUpdate(in: peer, prepare: { transaction in
+                [9, 10, 11].forEach { self.add(transaction, peer, $0, in: 8) }
+                self.know(transaction, peer, of: 13, in: 8, unread: 3)
+                for (read, end, count) in [(Int32(11), Int32(12), Int32(0)), (13, 13, 0), (13, 11, 0), (10, 13, 2)] {
+                    let index = MessageIndex(id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: end), timestamp: end)
+                    XCTAssertEqual(transaction.incomingMessageCount(peerId: peer.id, threadId: 8, fromIdExclusive: read, toIndex: index), count, "\(read) \(end)")
+                }
+            }, read(8, upTo: 12, in: peer))
+            XCTAssertEqual(after.topics, [5, 3], "\(peer.id)")
+        }
+    }
+
     func testAnOlderReadOfTheChatLeavesNewerMessagesOfItsTopicsUnread() throws {
         for (peer, pts, local) in [(bot, 1, 11), (bot, 2, 11), (forum([.isForum]), 2, 11), (bot, 1, 15)] as [(Peer, Int32, Int32)] {
             let newer: (Transaction) -> Void = { transaction in
